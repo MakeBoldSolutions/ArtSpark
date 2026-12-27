@@ -32,5 +32,9 @@
     <ProjectReference Include="..\ArtSpark.Client\ArtSpark.Client.csproj" />
     <ProjectReference Include="..\ArtSpark.Agent\ArtSpark.Agent.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Without this the files are not published and the chat uses its built-in prompts -->
+    <Content Include="prompts\agents\*.prompt.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>
