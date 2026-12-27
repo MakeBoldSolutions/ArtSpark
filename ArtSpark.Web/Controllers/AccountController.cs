@@ -53,8 +53,16 @@ public class AccountController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(ProfilePhotoService.MaxRequestSize)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ProfilePhotoService.MaxRequestSize)]
     public async Task<IActionResult> Register(RegisterViewModel model)
     {
+        // Check the photo before the account exists, so that a rejected photo can be corrected
+        if (model.ProfilePhoto != null && await _profilePhotoService.ValidatePhotoAsync(model.ProfilePhoto) is { } photoError)
+        {
+            ModelState.AddModelError(nameof(model.ProfilePhoto), photoError);
+        }
+
         if (ModelState.IsValid)
         {
             var user = new ApplicationUser
@@ -187,6 +195,8 @@ public class AccountController : Controller
     [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(ProfilePhotoService.MaxRequestSize)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ProfilePhotoService.MaxRequestSize)]
     public async Task<IActionResult> Profile(ProfileViewModel model)
     {
         if (!ModelState.IsValid)
@@ -232,12 +242,6 @@ public class AccountController : Controller
         }
         else if (model.NewProfilePhoto != null)
         {
-            // Delete old photo BEFORE uploading new one (if exists)
-            if (!string.IsNullOrEmpty(user.ProfilePhotoFileName))
-            {
-                await _profilePhotoService.DeletePhotoAsync(user.Id);
-            }
-
             var photoResult = await _profilePhotoService.UploadPhotoAsync(model.NewProfilePhoto, user.Id);
             if (photoResult.Success)
             {

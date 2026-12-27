@@ -31,16 +31,16 @@
         newPhotoInput.addEventListener('change', function (e) {
             const file = e.target.files[0];
             if (file) {
-                // Validate file size (5MB max)
-                if (file.size > 5 * 1024 * 1024) {
-                    alert('File size must be less than 5MB');
+                // Validate file size (1 MB max)
+                if (file.size > 1024 * 1024) {
+                    alert('The photo must be 1 MB or smaller');
                     e.target.value = '';
                     return;
                 }
 
                 // Validate file type
-                if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-                    alert('Only JPEG, PNG, and WebP images are allowed');
+                if (file.type !== 'image/webp') {
+                    alert('Please choose a WebP image');
                     e.target.value = '';
                     return;
                 }

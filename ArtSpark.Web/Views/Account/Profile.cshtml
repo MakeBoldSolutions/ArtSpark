@@ -48,9 +48,10 @@
                                 </div>
                                 <div class="mb-2">
                                     <input asp-for="NewProfilePhoto" class="form-control form-control-sm" 
-                                           type="file" accept="image/jpeg,image/png,image/webp" 
+                                           type="file" accept="image/webp" 
                                            id="new-photo-input" />
-                                    <small class="form-text text-muted">Max 5MB (JPEG, PNG, WebP)</small>
+                                    <span asp-validation-for="NewProfilePhoto" class="text-danger"></span>
+                                    <small class="form-text text-muted">WebP only, 1 MB or smaller, 256 to 2048 pixels wide and high</small>
                                 </div>
                                 @if (!string.IsNullOrEmpty(Model.CurrentPhotoUrl))
                                 {

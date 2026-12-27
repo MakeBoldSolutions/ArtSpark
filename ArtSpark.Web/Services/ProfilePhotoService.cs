@@ -1,16 +1,47 @@
+using System.Buffers.Binary;
+using ArtSpark.Web.Options;
 using Microsoft.Extensions.Options;
 using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Processing;
-using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.Formats.Webp;
-using ArtSpark.Web.Options;
+using SixLabors.ImageSharp.Memory;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 using ImageSharpImage = SixLabors.ImageSharp.Image;
 
 namespace ArtSpark.Web.Services;
 
+/// <summary>
+/// Stores profile photos. ImageSharp stays on 3.1.12, the last version that builds without a paid licence,
+/// and that version has known security holes in formats other than WebP and in colour profiles. So only WebP
+/// can be opened here, whatever the browser says the file is, and metadata is never read. These limits are
+/// deliberately not settings.
+/// </summary>
 public class ProfilePhotoService : IProfilePhotoService
 {
-    private readonly FileUploadOptions _options;
+    public const string AllowedImageType = "image/webp";
+    public const int MaxFileSize = 1024 * 1024;
+    public const int MinDimension = 256;
+    public const int MaxDimension = 2048;
+
+    /// <summary>Room for the photo and the other fields of the form.</summary>
+    public const int MaxRequestSize = 2 * MaxFileSize;
+
+    private static readonly DecoderOptions WebpOnly = new()
+    {
+        Configuration = new Configuration(new WebpConfigurationModule())
+        {
+            MemoryAllocator = MemoryAllocator.Create(new MemoryAllocatorOptions { AllocationLimitMegabytes = 64 })
+        },
+        MaxFrames = 1,
+        SkipMetadata = true
+    };
+
+    private static readonly WebpEncoder Encoder = new() { Quality = 85, SkipMetadata = true };
+
+    // Anyone can register, so limit how much memory and processor time uploads can use at once
+    private static readonly SemaphoreSlim Decoding = new(2);
+
     private readonly ILogger<ProfilePhotoService> _logger;
     private readonly string _uploadPath;
 
@@ -18,11 +49,9 @@ public class ProfilePhotoService : IProfilePhotoService
         IOptions<FileUploadOptions> options,
         ILogger<ProfilePhotoService> logger)
     {
-        _options = options.Value;
         _logger = logger;
-        _uploadPath = Path.GetFullPath(_options.ProfilePhotoPath);
+        _uploadPath = Path.GetFullPath(options.Value.ProfilePhotoPath);
 
-        // Ensure upload directory exists
         if (!Directory.Exists(_uploadPath))
         {
             Directory.CreateDirectory(_uploadPath);
@@ -35,121 +64,60 @@ public class ProfilePhotoService : IProfilePhotoService
         string userId,
         CancellationToken cancellationToken = default)
     {
+        var baseFileName = $"{userId}_{Guid.NewGuid()}";
         try
         {
-            _logger.LogInformation("Starting profile photo upload for user {UserId}. Upload path: {UploadPath}", userId, _uploadPath);
-            
-            // Validate file
-            if (!await ValidatePhotoAsync(file))
+            var error = await ValidatePhotoAsync(file, cancellationToken);
+            if (error != null)
             {
-                _logger.LogWarning("Profile photo validation failed for user {UserId}. File: {FileName}, Size: {Size}, Type: {ContentType}", 
-                    userId, file.FileName, file.Length, file.ContentType);
-                return new ProfilePhotoUploadResult
-                {
-                    Success = false,
-                    ErrorMessage = "Invalid file. Please upload a JPEG, PNG, or WebP image under 5MB."
-                };
+                _logger.LogWarning("Profile photo rejected for user {UserId}: {Reason} Size: {Size}", userId, error, file.Length);
+                return new ProfilePhotoUploadResult { Success = false, ErrorMessage = error };
             }
 
-            _logger.LogInformation("Validation passed for user {UserId}. File: {FileName}, Size: {Size}, Type: {ContentType}", 
-                userId, file.FileName, file.Length, file.ContentType);
-
-            // Generate unique filename - use .jpg as default since most images will be saved as JPEG
-            var fileExtension = Path.GetExtension(file.FileName).ToLowerInvariant();
-            var baseFileName = $"{userId}_{Guid.NewGuid()}";
-            var safeFileName = $"{baseFileName}{fileExtension}";
-            var originalPath = Path.Combine(_uploadPath, safeFileName);
-
-            _logger.LogInformation("Generated filename: {FileName}, Full path: {Path}", safeFileName, originalPath);
-
-            // Load and process image
-            using var stream = file.OpenReadStream();
-            using var image = await ImageSharpImage.LoadAsync(stream, cancellationToken);
-
-            _logger.LogInformation("Image loaded successfully. Dimensions: {Width}x{Height}", image.Width, image.Height);
-
-            // Auto-orient based on EXIF data
-            image.Mutate(x => x.AutoOrient());
-
-            // Strip metadata for privacy
-            image.Metadata.ExifProfile = null;
-            image.Metadata.IptcProfile = null;
-            image.Metadata.XmpProfile = null;
-
-            _logger.LogInformation("About to save original image to: {Path}", originalPath);
-
-            // Save original (optimized) and get actual saved filename
-            var savedOriginalName = await SaveOptimizedImageAsync(image, originalPath, file.ContentType, cancellationToken);
-
-            _logger.LogInformation("Original image saved as: {FileName}", savedOriginalName);
-
-            // Generate thumbnails using the base filename
-            _logger.LogInformation("Generating thumbnail 64x64");
-            var thumbnail64 = await GenerateThumbnailAsync(image, 64, baseFileName, file.ContentType, cancellationToken);
-            
-            _logger.LogInformation("Generating thumbnail 128x128");
-            var thumbnail128 = await GenerateThumbnailAsync(image, 128, baseFileName, file.ContentType, cancellationToken);
-            
-            _logger.LogInformation("Generating thumbnail 256x256");
-            var thumbnail256 = await GenerateThumbnailAsync(image, 256, baseFileName, file.ContentType, cancellationToken);
-
-            _logger.LogInformation(
-                "Profile photo uploaded successfully for user {UserId}. Original: {FileName}, Thumbnails: {T64}, {T128}, {T256}",
-                userId, savedOriginalName, thumbnail64, thumbnail128, thumbnail256);
-
-            // Verify files exist
-            var originalFullPath = Path.Combine(_uploadPath, savedOriginalName);
-            var thumb64Path = Path.Combine(_uploadPath, thumbnail64);
-            var thumb128Path = Path.Combine(_uploadPath, thumbnail128);
-            var thumb256Path = Path.Combine(_uploadPath, thumbnail256);
-
-            _logger.LogInformation("Verifying files exist:");
-            _logger.LogInformation("  Original: {Path} - Exists: {Exists}", originalFullPath, File.Exists(originalFullPath));
-            _logger.LogInformation("  Thumb64: {Path} - Exists: {Exists}", thumb64Path, File.Exists(thumb64Path));
-            _logger.LogInformation("  Thumb128: {Path} - Exists: {Exists}", thumb128Path, File.Exists(thumb128Path));
-            _logger.LogInformation("  Thumb256: {Path} - Exists: {Exists}", thumb256Path, File.Exists(thumb256Path));
-
-            return new ProfilePhotoUploadResult
+            await Decoding.WaitAsync(cancellationToken);
+            try
             {
-                Success = true,
-                FileName = savedOriginalName,
-                Thumbnail64 = thumbnail64,
-                Thumbnail128 = thumbnail128,
-                Thumbnail256 = thumbnail256
-            };
+                await using var stream = file.OpenReadStream();
+                using var image = await ImageSharpImage.LoadAsync<Rgba32>(WebpOnly, stream, cancellationToken);
+
+                // Every stored file is written again from the pixels, so nothing else in the upload survives
+                var original = await SaveAsync(image, baseFileName, cancellationToken);
+                var thumbnail64 = await SaveThumbnailAsync(image, 64, baseFileName, cancellationToken);
+                var thumbnail128 = await SaveThumbnailAsync(image, 128, baseFileName, cancellationToken);
+                var thumbnail256 = await SaveThumbnailAsync(image, 256, baseFileName, cancellationToken);
+
+                // The previous photo goes only after the new one is safely stored
+                DeleteFiles(userId, name => !name.StartsWith(baseFileName, StringComparison.Ordinal));
+
+                _logger.LogInformation("Profile photo stored for user {UserId}: {FileName}", userId, original);
+                return new ProfilePhotoUploadResult
+                {
+                    Success = true,
+                    FileName = original,
+                    Thumbnail64 = thumbnail64,
+                    Thumbnail128 = thumbnail128,
+                    Thumbnail256 = thumbnail256
+                };
+            }
+            finally
+            {
+                Decoding.Release();
+            }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error uploading profile photo for user {UserId}. Exception: {Message}, StackTrace: {StackTrace}", 
-                userId, ex.Message, ex.StackTrace);
+            _logger.LogError(ex, "Error uploading profile photo for user {UserId}", userId);
+            DeleteFiles(userId, name => name.StartsWith(baseFileName, StringComparison.Ordinal));
             return new ProfilePhotoUploadResult
             {
                 Success = false,
-                ErrorMessage = "An error occurred while uploading your photo. Please try again."
+                ErrorMessage = "The photo could not be read. Please try another WebP image."
             };
         }
     }
 
-    public async Task<bool> DeletePhotoAsync(string userId, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            // Find and delete all files for this user
-            var userFiles = Directory.GetFiles(_uploadPath, $"{userId}_*");
-            foreach (var file in userFiles)
-            {
-                File.Delete(file);
-            }
-
-            _logger.LogInformation("Deleted {Count} profile photo files for user {UserId}", userFiles.Length, userId);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error deleting profile photos for user {UserId}", userId);
-            return false;
-        }
-    }
+    public Task<bool> DeletePhotoAsync(string userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(DeleteFiles(userId, _ => true));
 
     public string? GetPhotoUrl(string? fileName, int? size = null)
     {
@@ -166,123 +134,82 @@ public class ProfilePhotoService : IProfilePhotoService
         return $"/uploads/profiles/{fileName}";
     }
 
-    public async Task<bool> ValidatePhotoAsync(IFormFile file)
+    public async Task<string?> ValidatePhotoAsync(IFormFile file, CancellationToken cancellationToken = default)
     {
-        if (file == null || file.Length == 0)
-            return false;
+        const string notWebp = "Please choose a WebP image that is not animated.";
 
-        // Check file size
-        if (file.Length > _options.MaxProfilePhotoSize)
-            return false;
+        if (file.Length > MaxFileSize)
+            return "The photo must be 1 MB or smaller.";
+        if (!string.Equals(file.ContentType, AllowedImageType, StringComparison.OrdinalIgnoreCase))
+            return notWebp;
 
-        // Check file type
-        var allowedTypes = _options.GetAllowedImageTypesArray();
-        if (!allowedTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
-            return false;
-
-        // Validate it's actually an image by trying to load it
         try
         {
-            using var stream = file.OpenReadStream();
-            var info = await ImageSharpImage.IdentifyAsync(stream);
-            return info != null;
+            // Look at the bytes before ImageSharp does
+            await using var stream = file.OpenReadStream();
+            var header = new byte[21];
+            if (await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken) < header.Length
+                || !IsStillWebp(header, file.Length))
+                return notWebp;
+
+            stream.Position = 0;
+            var info = await ImageSharpImage.IdentifyAsync(WebpOnly, stream, cancellationToken);
+            if (Math.Min(info.Width, info.Height) < MinDimension || Math.Max(info.Width, info.Height) > MaxDimension)
+                return $"The photo must be between {MinDimension} and {MaxDimension} pixels wide and high.";
+            return null;
         }
-        catch
+        catch (Exception ex) when (ex is ImageFormatException or InvalidMemoryOperationException or ArgumentException
+            or IndexOutOfRangeException or IOException)
         {
-            return false;
+            return notWebp;
         }
     }
 
-    private async Task<string> GenerateThumbnailAsync(
-        ImageSharpImage sourceImage,
-        int size,
-        string baseFileName,
-        string contentType,
-        CancellationToken cancellationToken)
+    // RIFF <size> WEBP <first chunk>. An extended file (VP8X) marks animation in its flags.
+    private static bool IsStillWebp(ReadOnlySpan<byte> header, long length)
     {
-        _logger.LogInformation("GenerateThumbnailAsync called. Size: {Size}, BaseFileName: {BaseFileName}, ContentType: {ContentType}", 
-            size, baseFileName, contentType);
-        
-        // Determine extension based on content type
-        var extension = contentType.ToLowerInvariant() switch
-        {
-            "image/webp" => ".webp",
-            "image/png" => ".png",
-            _ => ".jpg"
-        };
-        
-        var thumbnailFileName = $"{baseFileName}_{size}x{size}{extension}";
-        var thumbnailPath = Path.Combine(_uploadPath, thumbnailFileName);
+        if (!header[..4].SequenceEqual("RIFF"u8) || !header[8..12].SequenceEqual("WEBP"u8)
+            || BinaryPrimitives.ReadUInt32LittleEndian(header[4..]) + 8L != length)
+            return false;
 
-        _logger.LogInformation("Creating thumbnail at: {Path}", thumbnailPath);
+        var chunk = header[12..16];
+        const byte animated = 0x02;
+        return chunk.SequenceEqual("VP8 "u8) || chunk.SequenceEqual("VP8L"u8)
+            || (chunk.SequenceEqual("VP8X"u8) && (header[20] & animated) == 0);
+    }
 
-        using var thumbnail = sourceImage.Clone(x => x.Resize(new ResizeOptions
+    private async Task<string> SaveThumbnailAsync(Image<Rgba32> source, int size, string baseFileName, CancellationToken cancellationToken)
+    {
+        using var thumbnail = source.Clone(x => x.Resize(new ResizeOptions
         {
             Size = new Size(size, size),
             Mode = ResizeMode.Crop,
             Position = AnchorPositionMode.Center
         }));
-
-        _logger.LogInformation("Thumbnail image cloned and resized to {Size}x{Size}", size, size);
-
-        var savedFileName = await SaveOptimizedImageAsync(thumbnail, thumbnailPath, contentType, cancellationToken);
-        
-        _logger.LogInformation("Thumbnail saved as: {FileName}", savedFileName);
-        
-        return savedFileName;
+        return await SaveAsync(thumbnail, $"{baseFileName}_{size}x{size}", cancellationToken);
     }
 
-    private async Task<string> SaveOptimizedImageAsync(
-        ImageSharpImage image,
-        string path,
-        string contentType,
-        CancellationToken cancellationToken)
+    private async Task<string> SaveAsync(ImageSharpImage image, string name, CancellationToken cancellationToken)
     {
-        _logger.LogInformation("SaveOptimizedImageAsync called. Path: {Path}, ContentType: {ContentType}", path, contentType);
-        
-        if (contentType.Equals("image/webp", StringComparison.OrdinalIgnoreCase))
+        var fileName = $"{name}.webp";
+        await image.SaveAsync(Path.Combine(_uploadPath, fileName), Encoder, cancellationToken);
+        return fileName;
+    }
+
+    private bool DeleteFiles(string userId, Func<string, bool> match)
+    {
+        try
         {
-            _logger.LogInformation("Saving as WebP: {Path}", path);
-            await image.SaveAsync(path, new WebpEncoder { Quality = 90 }, cancellationToken);
-            var exists = File.Exists(path);
-            _logger.LogInformation("WebP saved. File exists: {Exists}, Size: {Size}", exists, exists ? new FileInfo(path).Length : 0);
-            return Path.GetFileName(path);
-        }
-        else if (contentType.Equals("image/png", StringComparison.OrdinalIgnoreCase))
-        {
-            _logger.LogInformation("Saving as PNG: {Path}", path);
-            // Save as PNG first
-            await image.SaveAsync(path, cancellationToken);
-            
-            var exists = File.Exists(path);
-            var fileInfo = new FileInfo(path);
-            _logger.LogInformation("PNG saved. File exists: {Exists}, Size: {Size}", exists, exists ? fileInfo.Length : 0);
-            
-            // Check if file is too large and convert to JPEG if needed
-            if (fileInfo.Exists && fileInfo.Length > 1048576)
+            foreach (var path in Directory.GetFiles(_uploadPath, $"{userId}_*").Where(path => match(Path.GetFileName(path))))
             {
-                _logger.LogInformation("PNG is large ({Size} bytes), converting to JPEG", fileInfo.Length);
-                var jpegPath = Path.ChangeExtension(path, ".jpg");
-                await image.SaveAsync(jpegPath, new JpegEncoder { Quality = 85 }, cancellationToken);
-                _logger.LogInformation("JPEG saved: {Path}, Size: {Size}", jpegPath, new FileInfo(jpegPath).Length);
-                // Delete the original PNG
                 File.Delete(path);
-                _logger.LogInformation("Original PNG deleted: {Path}", path);
-                return Path.GetFileName(jpegPath);
             }
-            return Path.GetFileName(path);
+            return true;
         }
-        else
+        catch (Exception ex)
         {
-            _logger.LogInformation("Converting to JPEG: {Path}", path);
-            // Default to JPEG with 85% quality for all other formats
-            // Force .jpg extension
-            var jpegPath = Path.ChangeExtension(path, ".jpg");
-            await image.SaveAsync(jpegPath, new JpegEncoder { Quality = 85 }, cancellationToken);
-            var exists = File.Exists(jpegPath);
-            _logger.LogInformation("JPEG saved: {Path}, File exists: {Exists}, Size: {Size}", 
-                jpegPath, exists, exists ? new FileInfo(jpegPath).Length : 0);
-            return Path.GetFileName(jpegPath);
+            _logger.LogError(ex, "Error deleting profile photos for user {UserId}", userId);
+            return false;
         }
     }
 }

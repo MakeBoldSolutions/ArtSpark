@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using ArtSpark.Web.Options;
+using ArtSpark.Web.Services;
 
 namespace ArtSpark.Web.Controllers;
 
@@ -35,8 +36,8 @@ public class DiagnosticsController : Controller
             // 1. Check configuration
             results.Add($"? Configuration loaded");
             results.Add($"  ProfilePhotoPath: {_options.ProfilePhotoPath}");
-            results.Add($"  MaxProfilePhotoSize: {_options.MaxProfilePhotoSize:N0} bytes");
-            results.Add($"  AllowedImageTypes: {_options.AllowedImageTypes}");
+            results.Add($"  MaxProfilePhotoSize: {ProfilePhotoService.MaxFileSize:N0} bytes");
+            results.Add($"  AllowedImageTypes: {ProfilePhotoService.AllowedImageType}");
             
             // 2. Resolve full path
             var fullPath = Path.GetFullPath(_options.ProfilePhotoPath);
@@ -122,7 +123,7 @@ public class DiagnosticsController : Controller
             results.Add($"  Should map to: {fullPath}");
             results.Add("");
             results.Add("Test URL (replace with actual filename):");
-            results.Add($"  https://localhost:7282/uploads/profiles/test.jpg");
+            results.Add($"  https://localhost:7282/uploads/profiles/test.webp");
         }
         catch (Exception ex)
         {
