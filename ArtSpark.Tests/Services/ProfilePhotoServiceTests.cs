@@ -3,14 +3,7 @@ using ArtSpark.Web.Options;
 using ArtSpark.Web.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.Formats.Gif;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.Formats.Tiff;
-using SixLabors.ImageSharp.Formats.Webp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 
 namespace ArtSpark.Tests.Services;
 
@@ -25,18 +18,26 @@ public sealed class ProfilePhotoServiceTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    private static byte[] Encode(IImageEncoder encoder, int width = 400, int height = 300, int frames = 1)
+    private static byte[] Encode(SKEncodedImageFormat format = SKEncodedImageFormat.Webp, int width = 400, int height = 300, bool lossless = false)
     {
-        using var image = new Image<Rgba32>(width, height, new Rgba32(200, 30, 60));
-        for (var i = 1; i < frames; i++)
+        using var bitmap = new SKBitmap(width, height);
+        using (var canvas = new SKCanvas(bitmap))
+        using (var paint = new SKPaint { Color = SKColors.Blue })
         {
-            using var frame = new Image<Rgba32>(width, height, new Rgba32((byte)(i * 40), 90, 10));
-            image.Frames.AddFrame(frame.Frames.RootFrame);
+            canvas.Clear(SKColors.Red);
+            canvas.DrawRect(width / 2f, 0, width / 2f, height, paint);
         }
-        using var stream = new MemoryStream();
-        image.Save(stream, encoder);
-        return stream.ToArray();
+        if (!lossless)
+        {
+            using var image = SKImage.FromBitmap(bitmap);
+            return image.Encode(format, 85)!.ToArray();
+        }
+        using var pixels = bitmap.PeekPixels();
+        return pixels.Encode(new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossless, 75))!.ToArray();
     }
+
+    // The start of a TIFF file, the format behind most of the holes in the previous image library
+    private static byte[] Tiff() => [0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, .. new byte[500]];
 
     private static IFormFile Upload(byte[] bytes, string type = "image/webp") =>
         new FormFile(new MemoryStream(bytes), 0, bytes.Length, "photo", "photo.webp")
@@ -70,28 +71,34 @@ public sealed class ProfilePhotoServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(WebpFileFormatType.Lossy)]
-    [InlineData(WebpFileFormatType.Lossless)]
-    public async Task StoresWebpPhotoAndThumbnails(WebpFileFormatType kind)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StoresWebpPhotoAndThumbnails(bool lossless)
     {
-        var result = await _service.UploadPhotoAsync(Upload(Encode(new WebpEncoder { FileFormat = kind })), "user");
+        var result = await _service.UploadPhotoAsync(Upload(Encode(lossless: lossless)), "user");
 
         Assert.True(result.Success, result.ErrorMessage);
         Assert.Equal(4, StoredFiles().Length);
         foreach (var (name, size) in new[] { (result.Thumbnail64, 64), (result.Thumbnail128, 128), (result.Thumbnail256, 256) })
         {
-            var info = Image.Identify(Path.Combine(_folder, name!));
-            Assert.Equal((size, size), (info.Width, info.Height));
-            Assert.IsType<WebpFormat>(info.Metadata.DecodedImageFormat);
+            using var codec = SKCodec.Create(Path.Combine(_folder, name!));
+            Assert.Equal((size, size), (codec.Info.Width, codec.Info.Height));
+            Assert.Equal(SKEncodedImageFormat.Webp, codec.EncodedFormat);
+
+            // Cropped from the middle: red on the left, blue on the right
+            using var thumbnail = SKBitmap.Decode(codec);
+            var (left, right) = (thumbnail.GetPixel(size / 8, size / 2), thumbnail.GetPixel(size * 7 / 8, size / 2));
+            Assert.True(left.Red > 200 && left.Blue < 60, $"left {left}");
+            Assert.True(right.Blue > 200 && right.Red < 60, $"right {right}");
         }
     }
 
     public static TheoryData<string, byte[]> OtherFormats => new()
     {
-        { "tiff", Encode(new TiffEncoder()) },
-        { "jpeg", Encode(new JpegEncoder()) },
-        { "png", Encode(new PngEncoder()) },
-        { "gif", Encode(new GifEncoder()) },
+        { "tiff", Tiff() },
+        { "jpeg", Encode(SKEncodedImageFormat.Jpeg) },
+        { "png", Encode(SKEncodedImageFormat.Png) },
+        { "gif", [.. "GIF89a"u8, .. new byte[500]] },
         { "text", new byte[500] }
     };
 
@@ -108,7 +115,7 @@ public sealed class ProfilePhotoServiceTests : IDisposable
     [Fact]
     public async Task RejectsTiffInsideWebpHeader()
     {
-        var bytes = Encode(new WebpEncoder())[..20].Concat(Encode(new TiffEncoder())).ToArray();
+        var bytes = Encode()[..20].Concat(Tiff()).ToArray();
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), bytes.Length - 8);
 
         Assert.False((await _service.UploadPhotoAsync(Upload(bytes), "user")).Success);
@@ -117,7 +124,7 @@ public sealed class ProfilePhotoServiceTests : IDisposable
 
     [Fact]
     public async Task RejectsOtherContentType() =>
-        Assert.NotNull(await _service.ValidatePhotoAsync(Upload(Encode(new WebpEncoder()), "image/jpeg")));
+        Assert.NotNull(await _service.ValidatePhotoAsync(Upload(Encode(), "image/jpeg")));
 
     [Theory]
     [InlineData(256, 256, true)]
@@ -127,7 +134,7 @@ public sealed class ProfilePhotoServiceTests : IDisposable
     [InlineData(2049, 400, false)]
     [InlineData(400, 2049, false)]
     public async Task LimitsDimensions(int width, int height, bool accepted) =>
-        Assert.Equal(accepted, await _service.ValidatePhotoAsync(Upload(Encode(new WebpEncoder(), width, height))) == null);
+        Assert.Equal(accepted, await _service.ValidatePhotoAsync(Upload(Encode(width: width, height: height))) == null);
 
     [Fact]
     public async Task RejectsLargeFile() =>
@@ -135,11 +142,11 @@ public sealed class ProfilePhotoServiceTests : IDisposable
 
     [Fact]
     public async Task RejectsAnimation() =>
-        Assert.NotNull(await _service.ValidatePhotoAsync(Upload(Encode(new WebpEncoder(), frames: 3))));
+        Assert.NotNull(await _service.ValidatePhotoAsync(Upload(WithChunk(Encode(), "ANIM", 0x02, new byte[6]))));
 
     [Fact]
     public async Task RejectsExtraBytes() =>
-        Assert.NotNull(await _service.ValidatePhotoAsync(Upload([.. Encode(new WebpEncoder()), 1, 2])));
+        Assert.NotNull(await _service.ValidatePhotoAsync(Upload([.. Encode(), 1, 2])));
 
     [Theory]
     [InlineData("ICCP", 0x20)]
@@ -148,7 +155,7 @@ public sealed class ProfilePhotoServiceTests : IDisposable
     public async Task IgnoresMetadataAndDoesNotStoreIt(string chunk, byte flag)
     {
         var marker = System.Text.Encoding.ASCII.GetBytes("not a real profile, must not be read or kept");
-        var result = await _service.UploadPhotoAsync(Upload(WithChunk(Encode(new WebpEncoder()), chunk, flag, marker)), "user");
+        var result = await _service.UploadPhotoAsync(Upload(WithChunk(Encode(), chunk, flag, marker)), "user");
 
         Assert.True(result.Success, result.ErrorMessage);
         foreach (var name in StoredFiles())
@@ -160,17 +167,17 @@ public sealed class ProfilePhotoServiceTests : IDisposable
     [Fact]
     public async Task ReplacesOldPhotoOnlyWhenNewOneIsStored()
     {
-        var first = await _service.UploadPhotoAsync(Upload(Encode(new WebpEncoder())), "user");
-        var other = await _service.UploadPhotoAsync(Upload(Encode(new WebpEncoder())), "other");
+        var first = await _service.UploadPhotoAsync(Upload(Encode()), "user");
+        var other = await _service.UploadPhotoAsync(Upload(Encode()), "other");
 
-        var damaged = Encode(new WebpEncoder());
+        var damaged = Encode();
         damaged.AsSpan(30).Fill(0xFF);
-        await _service.UploadPhotoAsync(Upload(Encode(new PngEncoder())), "user");
+        await _service.UploadPhotoAsync(Upload(Encode(SKEncodedImageFormat.Png)), "user");
         await _service.UploadPhotoAsync(Upload(damaged[..^10]), "user");
         Assert.Contains(first.FileName, StoredFiles());
         Assert.Equal(8, StoredFiles().Length);
 
-        var second = await _service.UploadPhotoAsync(Upload(Encode(new WebpEncoder())), "user");
+        var second = await _service.UploadPhotoAsync(Upload(Encode()), "user");
         Assert.DoesNotContain(first.FileName, StoredFiles());
         Assert.Contains(second.FileName, StoredFiles());
         Assert.Contains(other.FileName, StoredFiles());
@@ -182,7 +189,7 @@ public sealed class ProfilePhotoServiceTests : IDisposable
     public async Task SurvivesDamagedFiles()
     {
         var random = new Random(1);
-        var sources = new[] { Encode(new WebpEncoder { FileFormat = WebpFileFormatType.Lossy }), Encode(new WebpEncoder { FileFormat = WebpFileFormatType.Lossless }) };
+        var sources = new[] { Encode(), Encode(lossless: true) };
         for (var i = 0; i < 200; i++)
         {
             var bytes = (byte[])sources[i % 2].Clone();
