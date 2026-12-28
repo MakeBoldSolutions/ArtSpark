@@ -21,6 +21,10 @@
         var themeName = "bootstrap";
     var themeUrl = BootswatchThemeHelper.GetThemeUrl(StyleCache, themeName);
         }
+    <!-- Make Bold Spark typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@@600;700;800&family=Inter+Tight:wght@@400;500;600;700&display=swap">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css">
     <link id="bootswatch-theme-stylesheet" rel="stylesheet" href="@themeUrl" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
@@ -50,16 +54,24 @@
 
         gtag('config', 'G-RY77Z11S9E');
     </script>
+    @* The Make Bold Spark family bar *@
+    <script src="https://makeboldspark.com/spark-bar.js" data-site="art" async></script>
     @await RenderSectionAsync("Styles", required: false)
 </head>
 
 <body class="d-flex flex-column min-vh-100">
     <header>
-        <nav class="navbar navbar-expand-lg bg-primary navbar-dark border-bottom shadow-sm mb-3">
-            <div class="container-fluid"> <a class="navbar-brand fw-bold text-white d-flex align-items-center gap-2"
-                    asp-area="" asp-controller="Home" asp-action="Index">
-                    <img src="~/img/artspark-mark.svg" alt="" class="brand-mark me-1" aria-hidden="true" />
-                    <span class="brand-word">ArtSpark</span>
+        <nav class="navbar navbar-expand-lg mbs-navbar mb-3" aria-label="Primary navigation">
+            <div class="container-fluid"> <a class="navbar-brand mbs-brand"
+                    asp-area="" asp-controller="Home" asp-action="Index" aria-label="ArtSpark by MakeBoldSpark home">
+                    <svg class="mbs-brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 208" fill="none" aria-hidden="true">
+                        <path fill="#982407" d="M287.64,207.95H0L236.35,24.05l51.3,183.9Z"></path>
+                        <path fill="currentColor" d="M412,207.95H103.29L368.03,0l43.97,207.95Z"></path>
+                    </svg>
+                    <span class="mbs-brand-text">
+                        <span class="mbs-brand-name">ArtSpark</span>
+                        <span class="mbs-brand-sub">by MakeBoldSpark</span>
+                    </span>
                 </a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
                     aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">

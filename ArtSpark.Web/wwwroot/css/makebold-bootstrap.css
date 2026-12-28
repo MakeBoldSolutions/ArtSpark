@@ -57,6 +57,12 @@ body {
 
 h1,
 h2,
+h3 {
+  font-family: "Be Vietnam Pro", "Inter Tight", system-ui, sans-serif;
+}
+
+h1,
+h2,
 h3,
 h4,
 h5,
@@ -77,27 +83,64 @@ a:focus-visible {
   color: var(--makebold-red-bright);
 }
 
-.navbar.bg-primary {
-  background-color: var(--makebold-black) !important;
-  border-bottom: 3px solid var(--makebold-red) !important;
+/* Header shared with the other Make Bold Spark sites */
+.mbs-navbar {
+  min-height: 72px;
+  background-color: #fff;
+  border-bottom: 1px solid var(--makebold-line);
 }
 
-.navbar-brand {
-  font-weight: 900 !important;
+.mbs-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0;
 }
 
-.navbar .nav-link {
-  color: rgba(255, 255, 255, 0.78);
+.mbs-brand-mark {
+  width: 36px;
+  height: 19px;
+  flex-shrink: 0;
+  color: var(--makebold-ink);
+}
+
+.mbs-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.mbs-brand-name {
+  color: var(--makebold-ink);
+  font-family: "Be Vietnam Pro", "Inter Tight", system-ui, sans-serif;
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.mbs-brand-sub {
+  margin-top: 2px;
+  color: var(--makebold-red);
+  font-size: 0.625rem;
   font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
-.navbar .nav-link:hover,
-.navbar .nav-link:focus-visible,
-.navbar .nav-link.active {
-  color: #fff;
+.mbs-navbar .nav-link {
+  color: var(--makebold-muted);
+  font-size: 0.95rem;
+  font-weight: 500;
 }
 
-.navbar .dropdown-menu {
+.mbs-navbar .nav-link:hover,
+.mbs-navbar .nav-link:focus-visible,
+.mbs-navbar .nav-link.active,
+.mbs-navbar .nav-link.show {
+  color: var(--makebold-red);
+}
+
+.mbs-navbar .dropdown-menu {
   border: 1px solid var(--makebold-line);
   border-top: 3px solid var(--makebold-red);
   border-radius: 0.375rem;
