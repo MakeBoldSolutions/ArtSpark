@@ -364,3 +364,6 @@ FodyWeavers.xsd
 # DevSpark — personal overrides (never commit)
 .documentation/*/commands/
 .knowledge/overrides/*/commands/
+
+# Machine-local databases, media, logs and other runtime files
+/.local/
