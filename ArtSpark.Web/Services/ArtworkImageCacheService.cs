@@ -17,18 +17,31 @@ public class ArtworkImageCacheService : IArtworkImageCacheService
         "webp"
     };
 
-    private readonly IWebHostEnvironment _environment;
+    private readonly string _cacheFolder;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<ArtworkImageCacheService> _logger;
 
     public ArtworkImageCacheService(
         IWebHostEnvironment environment,
+        IConfiguration configuration,
         IHttpClientFactory httpClientFactory,
         ILogger<ArtworkImageCacheService> logger)
     {
-        _environment = environment;
+        _cacheFolder = GetCacheFolder(configuration, environment);
         _httpClientFactory = httpClientFactory;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// The folder for cached images. On the server the program folder is read-only, so
+    /// ArtworkImageCache:Path points outside it.
+    /// </summary>
+    public static string GetCacheFolder(IConfiguration configuration, IWebHostEnvironment environment)
+    {
+        var configured = configuration["ArtworkImageCache:Path"];
+        return string.IsNullOrWhiteSpace(configured)
+            ? Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "img", "artworks")
+            : Path.GetFullPath(configured, environment.ContentRootPath);
     }
 
     public string GetImageUrl(string? imageId, string size = "400,", string format = "jpg")
@@ -133,13 +146,8 @@ public class ArtworkImageCacheService : IArtworkImageCacheService
 
     private string GetCacheFilePath(string imageId, string size, string format)
     {
-        var webRootPath = _environment.WebRootPath
-            ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
-
         return Path.Combine(
-            webRootPath,
-            "img",
-            "artworks",
+            _cacheFolder,
             GetSizeToken(size),
             $"{imageId}.{NormalizeFormat(format)}");
     }

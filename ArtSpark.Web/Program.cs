@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -59,6 +60,15 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 })
 .AddEntityFrameworkStores<ArtSparkDbContext>()
 .AddDefaultTokenProviders();
+
+// Keep sign-in keys outside the program folder, so that updates do not sign everyone out
+var keyPath = builder.Configuration["DataProtection:KeyPath"];
+if (!string.IsNullOrWhiteSpace(keyPath))
+{
+    builder.Services.AddDataProtection()
+        .SetApplicationName("ArtSpark")
+        .PersistKeysToFileSystem(Directory.CreateDirectory(keyPath));
+}
 
 // Configure application cookie for authentication
 builder.Services.ConfigureApplicationCookie(options =>
@@ -183,8 +193,7 @@ app.UseHttpsRedirection();
 app.UseRouting();
 
 // Serve artwork images cached at runtime. MapStaticAssets only covers build-known files.
-var webRootPath = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
-var artworkImageCachePath = Path.Combine(webRootPath, "img", "artworks");
+var artworkImageCachePath = ArtworkImageCacheService.GetCacheFolder(app.Configuration, app.Environment);
 if (!Directory.Exists(artworkImageCachePath))
 {
     Directory.CreateDirectory(artworkImageCachePath);

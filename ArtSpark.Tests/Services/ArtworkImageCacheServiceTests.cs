@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using ArtSpark.Web.Services;
 using Microsoft.AspNetCore.Hosting;
 using Moq;
@@ -53,15 +54,30 @@ public class ArtworkImageCacheServiceTests : IDisposable
         }
     }
 
-    private ArtworkImageCacheService CreateService()
+    [Fact]
+    public void GetImageUrl_UsesConfiguredCacheFolder()
+    {
+        var folder = Path.Combine(_tempPath, "outside");
+        Directory.CreateDirectory(Path.Combine(folder, "400w"));
+        File.WriteAllText(Path.Combine(folder, "400w", "abc-123.jpg"), "image");
+
+        var url = CreateService(folder).GetImageUrl("abc-123");
+
+        Assert.Equal("/img/artworks/400w/abc-123.jpg", url);
+    }
+
+    private ArtworkImageCacheService CreateService(string? cacheFolder = null)
     {
         var environment = new Mock<IWebHostEnvironment>();
         environment.SetupGet(x => x.WebRootPath).Returns(_tempPath);
         environment.SetupGet(x => x.ContentRootPath).Returns(_tempPath);
 
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ArtworkImageCache:Path"] = cacheFolder })
+            .Build();
         var httpClientFactory = new Mock<IHttpClientFactory>();
         var logger = new Mock<ILogger<ArtworkImageCacheService>>();
 
-        return new ArtworkImageCacheService(environment.Object, httpClientFactory.Object, logger.Object);
+        return new ArtworkImageCacheService(environment.Object, configuration, httpClientFactory.Object, logger.Object);
     }
 }
