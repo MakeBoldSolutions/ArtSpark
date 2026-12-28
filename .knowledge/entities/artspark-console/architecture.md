@@ -1,3 +1,13 @@
+---
+layer: architecture
+title: ArtSpark Console
+source_of_truth:
+  - ArtSpark.Console/Program.cs
+  - ArtSpark.Console/ArtSpark.Console.csproj
+  - ArtSpark.Console/ArtistSearchTest.cs
+last_verified: 2026-08-30
+---
+
 # ArtSpark Console
 
 ## Purpose And Boundaries

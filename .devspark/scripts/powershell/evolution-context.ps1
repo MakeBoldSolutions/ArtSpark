@@ -1,4 +1,6 @@
 #!/usr/bin/env pwsh
+# DevSpark - (c) 2026 Make Bold Solutions. Source: https://dev.makeboldspark.com
+#requires -Version 7.0
 # Constitution evolution context gathering script
 # Analyzes PR reviews and audits to propose constitution amendments
 
@@ -10,7 +12,7 @@ param(
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 
-# Multi-app support (T092)
+# Multi-app support
 if (-not (Get-Command Detect-DevSparkMode -ErrorAction SilentlyContinue)) {
     . "$PSScriptRoot/common.ps1"
 }
@@ -32,7 +34,8 @@ while ($i -lt $Arguments.Count) {
         "^--from-audit$" { $i++; if ($i -lt $Arguments.Count) { $fromAudit = $Arguments[$i] } }
         "^suggest$" {
             $action = "suggest"
-            $suggestion = ($Arguments[($i+1)..($Arguments.Count-1)]) -join " "
+            $suggestion = @($Arguments | Select-Object -Skip ($i + 1)) -join " "
+            $i = $Arguments.Count  # the rest is free text, not more arguments
             break
         }
         "^approve$" { $action = "approve" }
@@ -45,14 +48,9 @@ while ($i -lt $Arguments.Count) {
 # Get repository context
 $repoRoot = Get-RepoRoot
 $constitutionPath = Join-Path $repoRoot ".knowledge/governance/constitution.md"
-$legacyConstitutionPath = Join-Path $repoRoot ".knowledge/governance/constitution.md"
-if (-not (Test-Path $constitutionPath) -and (Test-Path $legacyConstitutionPath)) {
-    $constitutionPath = $legacyConstitutionPath
-}
-$prReviewDir = Join-Path $repoRoot ".devspark.work/pr-reviews"
-$auditDir = Join-Path $repoRoot ".devspark.work/audits"
-$proposalsDir = Join-Path $repoRoot ".devspark.work/governance-proposals"
-$historyFile = Join-Path $repoRoot ".knowledge/governance/constitution.md"
+$prReviewDir = Join-Path $repoRoot ".devspark.work/pr-review"
+$auditDir = Join-Path $repoRoot ".devspark.work/audit"
+$proposalsDir = Join-Path $repoRoot ".devspark.work/governance"
 
 # Check constitution exists
 $constitutionExists = Test-Path $constitutionPath
@@ -64,37 +62,38 @@ if ($constitutionExists) {
     if ($content -match '\*\*Version\*\*:\s*([^\s|]+)') {
         $constitutionVersion = $matches[1]
     }
-    $constitutionPrinciples = [regex]::Matches($content, '^###\s+(.+)$', 'Multiline') |
-        ForEach-Object { $_.Groups[1].Value }
+    $constitutionPrinciples = @([regex]::Matches($content, '^###\s+(.+)$', 'Multiline') |
+        ForEach-Object { $_.Groups[1].Value.Trim() })
 }
 
 # List PR reviews
 $prReviews = @()
 $prReviewCount = 0
 if (Test-Path $prReviewDir) {
-    $prReviews = Get-ChildItem -Path $prReviewDir -Filter "pr-*.md" -ErrorAction SilentlyContinue |
+    $prReviews = @(Get-ChildItem -Path $prReviewDir -Filter "pr-*.md" -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 20 |
-        ForEach-Object { $_.BaseName }
-    $prReviewCount = (Get-ChildItem -Path $prReviewDir -Filter "pr-*.md" -ErrorAction SilentlyContinue).Count
+        ForEach-Object { $_.BaseName })
+    $prReviewCount = @(Get-ChildItem -Path $prReviewDir -Filter "pr-*.md" -ErrorAction SilentlyContinue).Count
 }
 
 # List audit reports
 $auditReports = @()
 $auditCount = 0
 if (Test-Path $auditDir) {
-    $auditReports = Get-ChildItem -Path $auditDir -Filter "*_results.md" -ErrorAction SilentlyContinue |
+    $auditReports = @(Get-ChildItem -Path $auditDir -Filter "*_results.md" -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 10 |
-        ForEach-Object { $_.Name }
-    $auditCount = (Get-ChildItem -Path $auditDir -Filter "*_results.md" -ErrorAction SilentlyContinue).Count
+        ForEach-Object { $_.Name })
+    $auditCount = @(Get-ChildItem -Path $auditDir -Filter "*_results.md" -ErrorAction SilentlyContinue).Count
 }
 
 # List existing proposals
 $proposals = @()
 if (Test-Path $proposalsDir) {
-    $proposals = Get-ChildItem -Path $proposalsDir -Filter "CAP-*.md" -ErrorAction SilentlyContinue |
-        ForEach-Object { $_.BaseName }
+    $proposals = @(Get-ChildItem -Path $proposalsDir -Filter "CAP-*.md" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending |
+        ForEach-Object { $_.BaseName })
 }
 
 # Calculate next proposal ID (CAP-YYYY-NNN format)
@@ -122,6 +121,15 @@ if (Test-Path $prReviewDir) {
 
     $criticalCount = ([regex]::Matches($allContentJoined, 'CRITICAL')).Count
     $highCount = ([regex]::Matches($allContentJoined, 'HIGH')).Count
+
+    # Extract principle violations (simplified pattern matching)
+    $patternSummary = @($allContentJoined -split "`r?`n" |
+        Where-Object { $_ -cmatch '^\| [A-Z]' -and $_ -cnotmatch 'Principle|Status|--' } |
+        ForEach-Object { ($_ -split '\|')[1].Trim() } |
+        Group-Object -CaseSensitive |
+        Sort-Object -Property @{ Expression = 'Count'; Descending = $true }, @{ Expression = 'Name'; Descending = $true } |
+        Select-Object -First 10 |
+        ForEach-Object { [ordered]@{ principle = $_.Name; count = $_.Count } })
 }
 
 # Get timestamp
@@ -138,7 +146,6 @@ if ($Json) {
         PR_REVIEW_DIR            = $prReviewDir
         AUDIT_DIR                = $auditDir
         PROPOSALS_DIR            = $proposalsDir
-        HISTORY_FILE             = $historyFile
         PR_REVIEWS               = $prReviews
         PR_REVIEW_COUNT          = $prReviewCount
         AUDIT_REPORTS            = $auditReports

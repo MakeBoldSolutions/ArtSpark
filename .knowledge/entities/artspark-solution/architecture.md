@@ -1,3 +1,12 @@
+---
+layer: architecture
+title: ArtSpark Solution
+source_of_truth:
+  - README.md
+  - ArtSpark.sln
+last_verified: 2026-08-30
+---
+
 # ArtSpark Solution
 
 ## Purpose And Boundaries

@@ -1,3 +1,12 @@
+---
+layer: architecture
+title: ArtSpark Tests
+source_of_truth:
+  - ArtSpark.Tests/ArtSpark.Tests.csproj
+  - ArtSpark.Tests
+last_verified: 2026-08-30
+---
+
 # ArtSpark Tests
 
 ## Purpose And Boundaries

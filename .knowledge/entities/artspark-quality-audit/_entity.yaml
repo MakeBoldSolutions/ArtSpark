@@ -1,4 +1,5 @@
 id: artspark-quality-audit
+type: tooling
 name: ArtSpark Quality Audit
 kind: contributor-practice
 summary: The scripts/audit workflow orchestrates build diagnostics, dependency currency checks, safeguard audits, and Markdown report generation for contributor quality review.

@@ -1,4 +1,5 @@
 id: artspark-documentation
+type: tooling
 name: ArtSpark Documentation
 kind: contributor-practice
 summary: The docs tree is the repository documentation set for ArtSpark implementation guides, AI persona prompt authoring, operational notes, testing checklists, quality audit records, and feature completion reports.

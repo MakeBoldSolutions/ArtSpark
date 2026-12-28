@@ -1,4 +1,5 @@
 id: artspark-console
+type: tooling
 name: ArtSpark Console
 kind: contributor-practice
 summary: ArtSpark.Console is a .NET 10 developer console application that configures ArtSpark client dependencies, prints prompt configuration, calls the Art Institute API, and exercises artist-search scenarios.

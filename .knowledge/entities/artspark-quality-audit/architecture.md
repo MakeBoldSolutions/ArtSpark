@@ -1,3 +1,12 @@
+---
+layer: architecture
+title: ArtSpark Quality Audit
+source_of_truth:
+  - scripts/audit/run-quality-audit.ps1
+  - scripts/audit/QualityAudit.psm1
+last_verified: 2026-08-30
+---
+
 # ArtSpark Quality Audit
 
 ## Purpose And Boundaries

@@ -1,3 +1,13 @@
+---
+layer: architecture
+title: ArtSpark Agent
+source_of_truth:
+  - ArtSpark.Agent/Services/ArtworkChatAgent.cs
+  - ArtSpark.Agent/Extensions/ServiceCollectionExtensions.cs
+  - ArtSpark.Agent/README.md
+last_verified: 2026-08-30
+---
+
 # ArtSpark Agent
 
 ## Purpose And Boundaries

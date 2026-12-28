@@ -1,3 +1,14 @@
+---
+layer: architecture
+title: ArtSpark Documentation
+source_of_truth:
+  - README.md
+  - docs/ArtworkChatAgent-Documentation.md
+  - docs/SEO-Optimization-Service-Documentation.md
+  - docs/copilot/prompt-authoring-guide.md
+last_verified: 2026-08-30
+---
+
 # ArtSpark Documentation
 
 ## Purpose And Boundaries

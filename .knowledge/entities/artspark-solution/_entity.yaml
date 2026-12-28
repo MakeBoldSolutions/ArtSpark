@@ -1,4 +1,5 @@
 id: artspark-solution
+type: subsystem
 name: ArtSpark Solution
 kind: repository-configuration
 summary: ArtSpark is a .NET 10 solution organized around a web application, Art Institute API client library, AI chat agent library, console utility, tests, documentation, and quality audit scripts.

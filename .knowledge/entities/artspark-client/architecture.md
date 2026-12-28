@@ -1,3 +1,13 @@
+---
+layer: architecture
+title: ArtSpark Client
+source_of_truth:
+  - ArtSpark.Client/Clients/ArtInstituteClient.cs
+  - ArtSpark.Client/Interfaces/IArtInstituteClient.cs
+  - ArtSpark.Client/README.md
+last_verified: 2026-08-30
+---
+
 # ArtSpark Client
 
 ## Purpose And Boundaries

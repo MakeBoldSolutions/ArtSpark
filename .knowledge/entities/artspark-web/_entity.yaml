@@ -1,4 +1,5 @@
 id: artspark-web
+type: subsystem
 name: ArtSpark Web
 kind: knowledge-site
 summary: ArtSpark.Web is the ASP.NET Core web application that exposes the live ArtSpark experience, including artwork browsing, user accounts, public collections, AI chat integration, SEO routes, static assets, and health checks.

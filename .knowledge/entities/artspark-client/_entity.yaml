@@ -1,4 +1,5 @@
 id: artspark-client
+type: integration
 name: ArtSpark Client
 kind: integration-catalog
 summary: ArtSpark.Client is a strongly typed .NET library for Art Institute of Chicago API access, covering collection, shop, mobile, scholarly catalog, static archive, and website endpoints.

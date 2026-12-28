@@ -1,4 +1,5 @@
 id: artspark-agent
+type: subsystem
 name: ArtSpark Agent
 kind: integration-catalog
 summary: ArtSpark.Agent is a .NET library that orchestrates AI artwork chat through Semantic Kernel, persona handlers, artwork data enrichment, input validation, memory, prompts, and optional vision analysis.

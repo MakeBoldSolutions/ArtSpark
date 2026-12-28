@@ -1,3 +1,13 @@
+---
+layer: architecture
+title: ArtSpark Web
+source_of_truth:
+  - ArtSpark.Web/Program.cs
+  - ArtSpark.Web/ArtSpark.Web.csproj
+  - ArtSpark.Web/README.md
+last_verified: 2026-08-30
+---
+
 # ArtSpark Web
 
 ## Purpose And Boundaries

@@ -1,4 +1,5 @@
 id: artspark-tests
+type: tooling
 name: ArtSpark Tests
 kind: contributor-practice
 summary: ArtSpark.Tests and related test files validate web controllers, web services, client utilities, agent prompt behavior, persona behavior, and repository quality scenarios.
