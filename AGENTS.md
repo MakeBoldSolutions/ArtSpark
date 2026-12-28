@@ -2,9 +2,9 @@
 ## DevSpark
 
 - DevSpark framework files live in `.devspark/`.
-- Project artifacts and team overrides live in `.knowledge/`.
+- Permanent project knowledge lives in `.knowledge/`; temporary work and command overrides live in `.devspark.work/`.
 - Resolve DevSpark commands through the first existing file:
-  1. `.knowledge/overrides/{git-user}/commands/devspark.{name}.md`
-  2. `.knowledge/overrides/commands/devspark.{name}.md`
+  1. `.devspark.work/{git-user}/commands/devspark.{name}.md`
+  2. `.devspark.work/commands/devspark.{name}.md`
   3. `.devspark/defaults/commands/devspark.{name}.md`
-- Preserve user work in `.knowledge/`; upgrades refresh `.devspark/` only.
+- Preserve user work in `.devspark.work/` and `.knowledge/`; upgrades refresh `.devspark/` only.
