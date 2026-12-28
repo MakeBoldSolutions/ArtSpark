@@ -28,13 +28,6 @@
     "csharp.inlayHints.enableInlayHintsForImplicitVariableTypes": true,
     "csharp.inlayHints.enableInlayHintsForLambdaParameterTypes": true,
     "csharp.inlayHints.enableInlayHintsForImplicitObjectCreation": true,
-    "chat.promptFilesRecommendations": {
-        "devspark.constitution": true,
-        "devspark.specify": true,
-        "devspark.plan": true,
-        "devspark.tasks": true,
-        "devspark.implement": true
-    },
     "chat.tools.terminal.autoApprove": {
         ".documentation/scripts/bash/": true,
         ".documentation/scripts/powershell/": true,
