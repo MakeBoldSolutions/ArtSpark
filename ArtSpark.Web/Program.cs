@@ -19,6 +19,10 @@ using WebSpark.HttpClientUtility.StringConverter;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// The HTTP library saves a debug record of every request to files that are never deleted when this is
+// set. Keep it off everywhere, including servers that still set it in their environment.
+builder.Configuration["CsvOutputFolder"] = string.Empty;
+
 // Configure Serilog logging
 builder.ConfigureLogging();
 
